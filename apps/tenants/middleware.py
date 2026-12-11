@@ -36,6 +36,7 @@ _EXEMPT_PREFIXES: tuple[str, ...] = (
     "/admin/",
     "/health/",
     "/ready/",
+    "/metrics/",
     "/api/schema/",
     "/api/docs/",
     "/api/redoc/",

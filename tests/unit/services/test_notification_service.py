@@ -73,6 +73,13 @@ class TestNotificationServiceCreate:
         assert n.title == "My Title"
         assert n.body == "My Body"
 
+    def test_create_with_send_email_enqueues_task(self, user, mocker):
+        delay = mocker.patch("apps.notifications.tasks.send_email_notification.delay")
+        n = NotificationService.create(
+            user, title="Email", body="Body", send_email=True
+        )
+        delay.assert_called_once_with(str(n.id))
+
 
 # ---------------------------------------------------------------------------
 # NotificationService.mark_read()

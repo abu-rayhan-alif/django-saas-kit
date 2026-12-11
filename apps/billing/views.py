@@ -1,4 +1,4 @@
-"""Stripe webhook endpoint."""
+"""Stripe webhook + Checkout / Customer Portal endpoints."""
 
 from __future__ import annotations
 
@@ -6,13 +6,24 @@ import structlog
 from django.conf import settings
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_exempt
+from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from services.billing import BillingService
+from services.exceptions import ValidationServiceError
 
 from apps.billing.models import WebhookEvent
+from apps.billing.serializers import (
+    BillingPortalResponseSerializer,
+    BillingPortalSerializer,
+    CheckoutSessionResponseSerializer,
+    CheckoutSessionSerializer,
+)
 from apps.billing.tasks import handle_stripe_event
+from apps.rbac.permissions import HasRolePermission
 
 log = structlog.get_logger(__name__)
 
@@ -84,3 +95,88 @@ class StripeWebhookView(APIView):
         handle_stripe_event.delay(event_id, event_type, dict(event["data"]))
         log.info("billing.webhook_queued", event_id=event_id, event_type=event_type)
         return Response({"status": "queued"})
+
+
+class CheckoutSessionView(APIView):
+    """POST /api/v1/billing/checkout/ — create a Stripe Checkout Session."""
+
+    permission_classes = [IsAuthenticated, HasRolePermission]
+    required_roles = ["owner", "admin"]
+
+    @extend_schema(
+        tags=["Billing"],
+        summary="Create a Stripe Checkout session",
+        request=CheckoutSessionSerializer,
+        responses={
+            200: CheckoutSessionResponseSerializer,
+            400: OpenApiResponse(description="Validation error"),
+        },
+    )
+    def post(self, request: Request) -> Response:
+        tenant = getattr(request, "tenant", None)
+        if tenant is None:
+            return Response(
+                {"error": "validation_error", "message": "Tenant context required.", "details": {}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        serializer = CheckoutSessionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        try:
+            result = BillingService.create_checkout_session(
+                tenant,
+                price_id=data["price_id"],
+                success_url=data.get("success_url") or "",
+                cancel_url=data.get("cancel_url") or "",
+                customer_email=getattr(request.user, "email", "") or "",
+            )
+        except ValidationServiceError as exc:
+            return Response(
+                {"error": "validation_error", "message": str(exc), "details": {}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(result)
+
+
+class BillingPortalView(APIView):
+    """POST /api/v1/billing/portal/ — create a Stripe Customer Portal session."""
+
+    permission_classes = [IsAuthenticated, HasRolePermission]
+    required_roles = ["owner", "admin"]
+
+    @extend_schema(
+        tags=["Billing"],
+        summary="Create a Stripe Customer Portal session",
+        request=BillingPortalSerializer,
+        responses={
+            200: BillingPortalResponseSerializer,
+            400: OpenApiResponse(description="Validation error"),
+        },
+    )
+    def post(self, request: Request) -> Response:
+        tenant = getattr(request, "tenant", None)
+        if tenant is None:
+            return Response(
+                {"error": "validation_error", "message": "Tenant context required.", "details": {}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        serializer = BillingPortalSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            result = BillingService.create_billing_portal_session(
+                tenant,
+                return_url=serializer.validated_data.get("return_url") or "",
+                customer_email=getattr(request.user, "email", "") or "",
+            )
+        except ValidationServiceError as exc:
+            return Response(
+                {"error": "validation_error", "message": str(exc), "details": {}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(result)

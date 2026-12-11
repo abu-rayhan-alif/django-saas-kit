@@ -54,6 +54,66 @@ class GDPRService:
     # ------------------------------------------------------------------
 
     @staticmethod
+    def export_user_data(user: Any) -> dict[str, Any]:
+        """Return a portable snapshot of personal data for *user* (GDPR export)."""
+        from apps.notifications.models import Notification  # noqa: PLC0415
+        from apps.rbac.models import UserTenantRole  # noqa: PLC0415
+        from apps.users.models import UserProfile  # noqa: PLC0415
+
+        profile = UserProfile.objects.filter(user=user).first()
+        profile_data = None
+        if profile:
+            profile_data = {
+                "bio": profile.bio,
+                "phone": profile.phone,
+                "timezone": profile.timezone,
+                "email_verified": profile.email_verified,
+                "has_avatar": bool(profile.avatar),
+                "updated_at": profile.updated_at.isoformat() if profile.updated_at else None,
+            }
+
+        roles = [
+            {
+                "tenant_id": str(role.tenant_id),
+                "tenant_slug": role.tenant.slug,
+                "role": role.role,
+                "created_at": role.created_at.isoformat() if role.created_at else None,
+            }
+            for role in UserTenantRole.objects.filter(user=user).select_related("tenant")
+        ]
+
+        notifications_qs = Notification.objects.filter(user=user).order_by("-created_at")[:50]
+        notifications = {
+            "total_count": Notification.objects.filter(user=user).count(),
+            "recent": [
+                {
+                    "id": str(n.id),
+                    "title": n.title,
+                    "body": n.body,
+                    "is_read": n.is_read,
+                    "created_at": n.created_at.isoformat(),
+                }
+                for n in notifications_qs
+            ],
+        }
+
+        return {
+            "user": {
+                "id": user.pk,
+                "username": user.username,
+                "email": user.email,
+                "first_name": user.first_name,
+                "last_name": user.last_name,
+                "is_active": user.is_active,
+                "date_joined": user.date_joined.isoformat() if user.date_joined else None,
+                "last_login": user.last_login.isoformat() if user.last_login else None,
+            },
+            "profile": profile_data,
+            "tenant_roles": roles,
+            "notifications": notifications,
+        }
+
+    @staticmethod
     def anonymize(user: Any) -> ErasureResult:
         """
         Wipe all PII from the user row and hard-delete personal child records.

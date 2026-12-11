@@ -86,8 +86,8 @@ sequenceDiagram
 | Domain action + `on_commit` | **Implemented** | `UserService.create_user` → `send_welcome_email.delay` |
 | Celery worker + Redis | **Implemented** | `docker-compose.yml` `celery` service |
 | Email delivery | **Implemented** | `WelcomeEmailService`, `PasswordResetService` |
-| Notification service (router) | **`planned`** | `apps/notifications/` stub, empty routes |
-| WebSocket / live feed | **`planned`** | Not in `INSTALLED_APPS` |
+| Notification service (router) | **Implemented** | `services/notifications/` + `apps/notifications/` REST + optional email |
+| WebSocket / live feed | **Implemented** | Channels `ws/notifications/`; prod `ws` Uvicorn service + nginx `/ws/` |
 | Event bus (Kafka/Streams) | **Out of scope L2** | Celery + Redis is sufficient for most SaaS |
 
 ---

@@ -53,6 +53,10 @@ class UserProfile(models.Model):
         max_length=64,
         help_text="IANA timezone name, e.g. Asia/Dhaka.",
     )
+    email_verified = models.BooleanField(
+        default=False,
+        help_text="True after the user confirms ownership of their email address.",
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

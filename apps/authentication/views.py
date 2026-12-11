@@ -1,23 +1,30 @@
 """Authentication HTTP views — thin adapters over service layer."""
 
+import logging
+
+from django.conf import settings
 from drf_spectacular.utils import OpenApiExample, OpenApiResponse, extend_schema
 from examples.demo_config import DEMO_ADMIN
 from rest_framework import status
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
 from services.audit import AuditService
-from services.auth import PasswordResetService
+from services.auth import EmailVerificationService, PasswordResetService
 from services.exceptions import ConflictServiceError, ValidationServiceError
 from services.users import CreateUserInput, UserService
 
 from apps.audit.models import AuditLog
 from apps.authentication.serializers import (
+    EmailVerificationConfirmSerializer,
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
     RegisterSerializer,
 )
+from apps.users.models import UserProfile
+
+logger = logging.getLogger(__name__)
 from apps.common.throttling import PasswordResetRateThrottle, RegisterRateThrottle
 from apps.users.serializers import UserSerializer
 
@@ -95,6 +102,14 @@ class RegisterView(APIView):
             resource_id=str(user.pk),
             metadata={"username": user.username},
         )
+        try:
+            EmailVerificationService.send_verification(user)
+        except Exception:  # noqa: BLE001
+            logger.warning(
+                "Failed to enqueue email verification for user_id=%s",
+                user.pk,
+                exc_info=True,
+            )
         return Response(UserSerializer(user).data, status=status.HTTP_201_CREATED)
 
 
@@ -179,6 +194,61 @@ class PasswordResetConfirmView(APIView):
 
 
 # ---------------------------------------------------------------------------
+# Email verification
+# ---------------------------------------------------------------------------
+
+
+class VerifyEmailRequestView(APIView):
+    """POST /api/v1/auth/verify-email/ — resend verification email (authenticated)."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=["Auth"],
+        summary="Resend email verification message",
+        responses={200: OpenApiResponse(description="Verification email sent if applicable")},
+    )
+    def post(self, request):
+        profile, _ = UserProfile.objects.get_or_create(user=request.user)
+        if profile.email_verified:
+            return Response({"detail": "Email is already verified."}, status=status.HTTP_200_OK)
+
+        try:
+            EmailVerificationService.send_verification(request.user)
+        except Exception:  # noqa: BLE001
+            logger.warning(
+                "Failed to enqueue email verification for user_id=%s",
+                request.user.pk,
+                exc_info=True,
+            )
+        return Response({"detail": "If your email is unverified, a confirmation link has been sent."})
+
+
+class VerifyEmailConfirmView(APIView):
+    """POST /api/v1/auth/verify-email/confirm/ — confirm uid + token (public)."""
+
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        tags=["Auth"],
+        request=EmailVerificationConfirmSerializer,
+        summary="Confirm email address",
+        responses={200: OpenApiResponse(description="Email verified")},
+    )
+    def post(self, request):
+        serializer = EmailVerificationConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            EmailVerificationService.confirm(
+                uid=serializer.validated_data["uid"],
+                token=serializer.validated_data["token"],
+            )
+        except ValidationServiceError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"detail": "Email verified successfully."}, status=status.HTTP_200_OK)
+
+
+# ---------------------------------------------------------------------------
 # Throttled token view (with demo example for Swagger)
 # ---------------------------------------------------------------------------
 
@@ -232,6 +302,19 @@ class ThrottledTokenObtainPairView(TokenObtainPairView):
 
         if user is None:
             return response
+
+        if getattr(settings, "EMAIL_VERIFICATION_REQUIRED", False):
+            profile, _ = UserProfile.objects.get_or_create(user=user)
+            if not profile.email_verified:
+                return Response(
+                    {
+                        "detail": (
+                            "Email verification required. "
+                            "Check your inbox or POST /api/v1/auth/verify-email/."
+                        )
+                    },
+                    status=status.HTTP_403_FORBIDDEN,
+                )
 
         totp_obj = getattr(user, "totp", None)
         if totp_obj and totp_obj.is_enabled:

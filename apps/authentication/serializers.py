@@ -16,6 +16,16 @@ class PasswordResetRequestSerializer(serializers.Serializer):
     email = serializers.EmailField(help_text="Email address associated with the account.")
 
 
+class EmailVerificationConfirmSerializer(serializers.Serializer):
+    uid = serializers.CharField(help_text="Base64-encoded user ID from the verification email.")
+    token = serializers.CharField(help_text="Signed verification token from the email.")
+
+
+class ApiKeyCreateSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=128)
+    scopes = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
+
+
 class PasswordResetConfirmSerializer(serializers.Serializer):
     uid = serializers.CharField(help_text="Base64-encoded user ID from the reset email.")
     token = serializers.CharField(help_text="Password-reset token from the reset email.")

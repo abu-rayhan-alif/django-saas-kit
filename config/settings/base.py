@@ -63,7 +63,9 @@ MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "apps.common.middleware.request_context.RequestContextMiddleware",
+    "apps.common.middleware.prometheus.PrometheusMiddleware",
     "apps.tenants.middleware.TenantMiddleware",
+    "apps.billing.middleware.SubscriptionAccessMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "waffle.middleware.WaffleMiddleware",
@@ -165,6 +167,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
         "rest_framework_simplejwt.authentication.JWTAuthentication",
+        "apps.authentication.authentication.ApiKeyAuthentication",
     ),
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
@@ -356,6 +359,17 @@ EMAIL_USE_SSL = get_bool("EMAIL_USE_SSL", default=False)
 
 # Password-reset token lifetime (seconds). Django default is 3 days; we use 1 h.
 PASSWORD_RESET_TIMEOUT = get_int("PASSWORD_RESET_TIMEOUT", default=3600)
+
+# Email verification
+EMAIL_VERIFICATION_TIMEOUT = get_int("EMAIL_VERIFICATION_TIMEOUT", default=86400)
+EMAIL_VERIFICATION_REQUIRED = get_bool("EMAIL_VERIFICATION_REQUIRED", default=False)
+
+# TOTP 2FA field encryption (Fernet). Falls back to SECRET_KEY-derived key when unset.
+TOTP_ENCRYPTION_KEY = get_str("TOTP_ENCRYPTION_KEY", default="")
+
+# Prometheus HTTP metrics
+PROMETHEUS_ENABLED = get_bool("PROMETHEUS_ENABLED", default=True)
+PROMETHEUS_METRICS_PATH = get_str("PROMETHEUS_METRICS_PATH", default="/metrics/")
 
 # Frontend base URL embedded in password-reset emails.
 FRONTEND_URL = get_str("FRONTEND_URL", default="http://localhost:3000")

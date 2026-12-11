@@ -1,13 +1,12 @@
 import logging
 
 from django.contrib.auth import get_user_model
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import generics, status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from services.exceptions import ConflictServiceError, ValidationServiceError
-from services.users import CreateUserInput, UserService
+from services.users.gdpr_service import GDPRService
 
 from apps.rbac.permissions import HasRolePermission
 from apps.users.filters import UserFilter
@@ -18,14 +17,13 @@ from apps.users.serializers import (
     UserSerializer,
     UserWithProfileSerializer,
 )
-
 logger = logging.getLogger(__name__)
 
 User = get_user_model()
 
 
 class UserCreateView(APIView):
-    """HTTP adapter — delegates user creation to UserService."""
+    """Deprecated — returns HTTP 410; use POST /api/v1/auth/register/."""
 
     permission_classes = [AllowAny]
 
@@ -36,23 +34,14 @@ class UserCreateView(APIView):
         summary="Register a new user",
     )
     def post(self, request):
-        serializer = UserCreateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-
-        try:
-            user = UserService.create_user(
-                CreateUserInput(**serializer.validated_data),
-            )
-        except ValidationServiceError as exc:
-            logger.debug("User creation validation error", exc_info=exc)
-            return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
-        except ConflictServiceError as exc:
-            logger.debug("User creation conflict", exc_info=exc)
-            return Response({"detail": exc.user_message}, status=status.HTTP_409_CONFLICT)
-
         return Response(
-            UserSerializer(user).data,
-            status=status.HTTP_201_CREATED,
+            {
+                "detail": (
+                    "This endpoint is no longer available. "
+                    "Use POST /api/v1/auth/register/ instead."
+                )
+            },
+            status=status.HTTP_410_GONE,
         )
 
 
@@ -139,7 +128,9 @@ class ProfileView(APIView):
     )
     def patch(self, request):
         profile = self._get_profile(request.user)
-        serializer = UserProfileSerializer(profile, data=request.data, partial=True)
+        serializer = UserProfileSerializer(
+            profile, data=request.data, partial=True, context={"request": request}
+        )
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(serializer.data)
@@ -152,7 +143,9 @@ class ProfileView(APIView):
     )
     def put(self, request):
         profile = self._get_profile(request.user)
-        serializer = UserProfileSerializer(profile, data=request.data, partial=False)
+        serializer = UserProfileSerializer(
+            profile, data=request.data, partial=False, context={"request": request}
+        )
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(serializer.data)
@@ -170,3 +163,18 @@ class ProfileView(APIView):
             profile.avatar = None
             profile.save(update_fields=["avatar", "updated_at"])
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class UserDataExportView(APIView):
+    """GET /api/v1/users/me/export/ — GDPR personal data export."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=["Users"],
+        summary="Export personal data (GDPR)",
+        responses={200: OpenApiResponse(description="Portable user data snapshot")},
+    )
+    def get(self, request):
+        payload = GDPRService.export_user_data(request.user)
+        return Response(payload)

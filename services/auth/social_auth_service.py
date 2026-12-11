@@ -139,10 +139,20 @@ class SocialAuthService:
     # ------------------------------------------------------------------
 
     @staticmethod
+    def _mark_email_verified(user) -> None:
+        from apps.users.models import UserProfile  # noqa: PLC0415
+
+        profile, _ = UserProfile.objects.get_or_create(user=user)
+        if not profile.email_verified:
+            profile.email_verified = True
+            profile.save(update_fields=["email_verified"])
+
+    @staticmethod
     def _get_or_create_user(info: SocialUserInfo):
         """Return existing user by email, or create a new one (unusable password)."""
         existing = User.objects.filter(email=info.email).first()
         if existing:
+            SocialAuthService._mark_email_verified(existing)
             return existing
 
         # New user — create with an unusable password (OAuth only)
@@ -160,6 +170,7 @@ class SocialAuthService:
         except IntegrityError as exc:
             raise ConflictServiceError("An account with those credentials already exists.") from exc
 
+        SocialAuthService._mark_email_verified(user)
         return user
 
     @staticmethod

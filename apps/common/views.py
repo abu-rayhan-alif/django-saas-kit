@@ -1,3 +1,5 @@
+from django.conf import settings
+from django.http import HttpResponse
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.permissions import AllowAny
@@ -5,6 +7,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.common.health_checks import run_readiness_checks
+from apps.common.metrics import metrics_payload
 
 
 class HealthCheckView(APIView):
@@ -20,6 +23,26 @@ class HealthCheckView(APIView):
     )
     def get(self, _request):
         return Response({"status": "ok"})
+
+
+class PrometheusMetricsView(APIView):
+    """GET /metrics/ — Prometheus scrape endpoint (unauthenticated)."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes: list = []
+
+    @extend_schema(
+        tags=["System"],
+        summary="Prometheus metrics",
+        description="Returns Prometheus text exposition format.",
+        responses={200: OpenApiResponse(description="Metrics payload")},
+    )
+    def get(self, _request):
+        if not getattr(settings, "PROMETHEUS_ENABLED", True):
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        payload, content_type = metrics_payload()
+        return HttpResponse(payload, content_type=content_type)
 
 
 class ReadinessCheckView(APIView):

@@ -2,6 +2,9 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AbstractUser
 from rest_framework import serializers
 
+from services.billing.plan_limit_service import PlanLimitService
+from services.exceptions import PlanLimitExceededError
+
 from apps.users.models import UserProfile
 
 User = get_user_model()
@@ -49,6 +52,32 @@ class UserProfileSerializer(serializers.ModelSerializer):
         if value and value not in available_timezones():
             raise serializers.ValidationError(f"Unknown timezone: {value!r}")
         return value
+
+    def validate(self, attrs):
+        avatar = attrs.get("avatar")
+        if avatar is None:
+            return attrs
+
+        request = self.context.get("request")
+        tenant = getattr(request, "tenant", None) if request else None
+        if tenant is None:
+            return attrs
+
+        additional = avatar.size
+        instance = getattr(self, "instance", None)
+        if instance and instance.avatar:
+            try:
+                additional -= instance.avatar.size
+            except Exception:  # noqa: BLE001
+                pass
+            if additional < 0:
+                additional = 0
+
+        try:
+            PlanLimitService.check_storage_limit(tenant, additional_bytes=additional)
+        except PlanLimitExceededError as exc:
+            raise serializers.ValidationError({"avatar": str(exc)}) from exc
+        return attrs
 
 
 class UserWithProfileSerializer(serializers.ModelSerializer):

@@ -16,17 +16,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - User profile endpoints (`GET/PATCH /users/me/profile/`)
 - Billing Celery tasks for Stripe webhooks, dunning, and trial-ending emails
 - Test coverage for features, billing tasks, social auth, 2FA, and user profiles
+- Tenant CRUD API (`GET/POST /api/v1/tenants/`, `GET/PATCH /api/v1/tenants/<id>/`)
+- Stripe Checkout and Customer Portal endpoints (`POST /billing/checkout/`, `POST /billing/portal/`)
+- Webhook plan linking via `stripe_price_id`, `FeatureService.sync_plan_flags`, and trial-ending email dispatch
+- `SubscriptionAccessMiddleware` — blocks product APIs when subscription access is denied (402)
+- Production WebSocket service (`ws` + Uvicorn) and nginx `/ws/` proxy in `docker-compose.prod.yml`
+- Email verification flow (`/auth/verify-email/`) with optional `EMAIL_VERIFICATION_REQUIRED`
+- Optional email on `NotificationService.create(..., send_email=True)`
+- Plan storage quota enforcement for avatar uploads
+- Encrypted TOTP secrets/backup codes (`TOTP_ENCRYPTION_KEY` / Fernet)
+- Prometheus metrics at `GET /metrics/`
+- GDPR data export (`GET /users/me/export/`)
+- Tenant-scoped API keys (`Authorization: Api-Key …`) under `/auth/api-keys/`
+- Integration tests for tenants, invitations, audit logs, subscription gate, and Phase 7 features
 
 ### Changed
 
 - Align pre-commit Ruff hook with local dev (`ruff` 0.15.14)
+- Sentry initializes only via `apps.common.apps.CommonConfig` (removed duplicate prod init)
+- Canonical registration is `/api/v1/auth/register/` — `POST /users/create/` returns 410 Gone
 
 ### Fixed
 
 - Pre-commit Ruff version mismatch causing CI format failures
 - Mypy type annotations in features and billing modules
+- CHANGELOG `### Removed` heading typo
 
-### Removed##
+### Removed
 
 ---
 
