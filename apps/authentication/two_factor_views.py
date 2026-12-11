@@ -15,7 +15,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from apps.authentication.models import UserTOTP
+from apps.authentication.models import UserTOTP, _generate_backup_codes
 
 _CACHE_TTL = 300  # 5 minutes for pre-auth sessions
 _CACHE_PREFIX = "2fa_pre_auth:"
@@ -83,11 +83,14 @@ class TwoFactorSetupView(APIView):
 
         secret = pyotp.random_base32()
 
-        # Upsert: create or refresh the pending TOTP record
-        UserTOTP.objects.update_or_create(
+        totp_obj, _ = UserTOTP.objects.get_or_create(
             user=user,
-            defaults={"secret": secret, "is_enabled": False},
+            defaults={"secret": "", "is_enabled": False},
         )
+        totp_obj.set_secret(secret)
+        totp_obj.set_backup_codes(_generate_backup_codes())
+        totp_obj.is_enabled = False
+        totp_obj.save()
 
         uri = _get_provisioning_uri(user, secret)
         svg = _make_qr_svg(uri)
@@ -145,7 +148,7 @@ class TwoFactorVerifyEnableView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        totp = pyotp.TOTP(totp_obj.secret)
+        totp = pyotp.TOTP(totp_obj.get_secret())
         if not totp.verify(code, valid_window=1):
             return Response({"detail": "Invalid TOTP code."}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -155,7 +158,7 @@ class TwoFactorVerifyEnableView(APIView):
         return Response(
             {
                 "detail": "2FA enabled successfully.",
-                "backup_codes": totp_obj.backup_codes,
+                "backup_codes": totp_obj.get_backup_codes(),
             }
         )
 
@@ -204,7 +207,7 @@ class TwoFactorDisableView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        totp = pyotp.TOTP(totp_obj.secret)
+        totp = pyotp.TOTP(totp_obj.get_secret())
         valid_totp = totp.verify(code, valid_window=1)
         valid_backup = not valid_totp and totp_obj.use_backup_code(code)
 
@@ -287,7 +290,7 @@ class TwoFactorCompleteView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        totp = pyotp.TOTP(totp_obj.secret)
+        totp = pyotp.TOTP(totp_obj.get_secret())
         valid_totp = totp.verify(code, valid_window=1)
         valid_backup = not valid_totp and totp_obj.use_backup_code(code)
 

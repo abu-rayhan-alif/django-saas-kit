@@ -4,6 +4,7 @@ from rest_framework_simplejwt.views import (
     TokenRefreshView,
 )
 
+from apps.authentication.api_key_views import ApiKeyListCreateView, ApiKeyRevokeView
 from apps.authentication.social_views import SocialAuthView
 from apps.authentication.two_factor_views import (
     TwoFactorCompleteView,
@@ -16,6 +17,8 @@ from apps.authentication.views import (
     PasswordResetRequestView,
     RegisterView,
     ThrottledTokenObtainPairView,
+    VerifyEmailConfirmView,
+    VerifyEmailRequestView,
 )
 
 urlpatterns = [
@@ -30,6 +33,18 @@ urlpatterns = [
         "password/reset/confirm/",
         PasswordResetConfirmView.as_view(),
         name="password_reset_confirm",
+    ),
+    path("verify-email/", VerifyEmailRequestView.as_view(), name="verify_email_request"),
+    path(
+        "verify-email/confirm/",
+        VerifyEmailConfirmView.as_view(),
+        name="verify_email_confirm",
+    ),
+    path("api-keys/", ApiKeyListCreateView.as_view(), name="api_key_list_create"),
+    path(
+        "api-keys/<uuid:key_id>/revoke/",
+        ApiKeyRevokeView.as_view(),
+        name="api_key_revoke",
     ),
     # Social OAuth
     path("social/", SocialAuthView.as_view(), name="social_auth"),

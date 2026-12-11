@@ -127,7 +127,9 @@ python manage.py runserver
 - Plan model with member + storage limits
 - Subscription lifecycle: trialing → active → past\_due → canceled
 - Grace period during dunning
-- Stripe webhook processing (idempotent, Celery-backed)
+- Stripe Checkout + Customer Portal APIs
+- Stripe webhook processing (idempotent, Celery-backed) with plan/flag sync
+- Subscription access gate when billing is past due / canceled
 
 ### Platform
 - Celery workers + Beat scheduler (Redis broker)
@@ -250,14 +252,16 @@ All endpoints live under `/api/v1/`. Authenticate with `Authorization: Bearer <a
 
 | Resource | Base path | Key endpoints |
 |----------|-----------|---------------|
-| **Auth** | `/api/v1/auth/` | `POST /token/` · `POST /register/` · `POST /social/` |
+| **Auth** | `/api/v1/auth/` | `POST /token/` · `POST /register/` · `POST /social/` · `POST /verify-email/` |
 | **2FA** | `/api/v1/auth/2fa/` | `GET /setup/` · `POST /enable/` · `POST /complete/` |
-| **Users** | `/api/v1/users/` | `GET /me/` · `PATCH /me/profile/` |
-| **Tenants** | `/api/v1/tenants/` | `GET /` · `POST /` |
+| **API keys** | `/api/v1/auth/api-keys/` | `GET/POST /` · `POST /<id>/revoke/` |
+| **Users** | `/api/v1/users/` | `GET /me/` · `PATCH /me/profile/` · `GET /me/export/` |
+| **Tenants** | `/api/v1/tenants/` | `GET /` · `POST /` · `GET/PATCH /<id>/` |
 | **RBAC** | `/api/v1/rbac/<tenant_id>/` | `GET /roles/` · `POST /roles/assign/` |
-| **Notifications** | `/api/v1/notifications/` | `GET /` · `PATCH /<id>/read/` |
-| **Billing** | `/api/v1/billing/` | `POST /webhook/` |
+| **Notifications** | `/api/v1/notifications/` | `GET /` · `PATCH /<id>/read/` · WS `ws/notifications/` |
+| **Billing** | `/api/v1/billing/` | `POST /webhook/` · `POST /checkout/` · `POST /portal/` |
 | **Features** | `/api/v1/features/` | `GET /` · `GET /<flag_name>/` |
+| **Metrics** | `/metrics/` | Prometheus scrape endpoint |
 
 **Get a token in 3 lines:**
 ```bash

@@ -57,3 +57,45 @@ def send_password_reset_email(
         raise self.retry(exc=exc) from exc
 
     return f"password_reset_email:sent:{recipient_email}"
+
+
+@shared_task(
+    name="apps.authentication.tasks.send_email_verification_email",
+    bind=True,
+    max_retries=3,
+    default_retry_delay=60,
+)
+def send_email_verification_email(
+    self,
+    recipient_email: str,
+    user_name: str,
+    verify_link: str,
+    uid: str,
+    token: str,
+    hours_valid: int,
+) -> str:
+    """Send an email-address verification message."""
+    context = {
+        "user_name": user_name,
+        "verify_link": verify_link,
+        "uid": uid,
+        "token": token,
+        "hours_valid": hours_valid,
+        "site_name": settings.SITE_NAME,
+    }
+    body = render_to_string("emails/email_verification.txt", context)
+    html_body = render_to_string("emails/email_verification.html", context)
+
+    try:
+        send_mail(
+            subject=f"Verify your email — {settings.SITE_NAME}",
+            message=body,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[recipient_email],
+            fail_silently=False,
+            html_message=html_body,
+        )
+    except Exception as exc:
+        raise self.retry(exc=exc) from exc
+
+    return f"email_verification_email:sent:{recipient_email}"

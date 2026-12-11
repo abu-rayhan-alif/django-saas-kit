@@ -163,7 +163,7 @@ We ship observability in phases so teams get value quickly without running a ful
 |-------|------|--------|-----------|
 | 1 | **structlog** (SAAS-601) | Implemented | Correlation IDs (`request_id`, `trace_id`) in every log line |
 | 2 | **Sentry** (SAAS-603) | Implemented | Actionable stack traces on the first production 500 — one DSN, no extra containers |
-| 3 | **Prometheus** (NEW-02) | Planned | Request rates, latency percentiles, queue depth — after you know *what* breaks |
+| 3 | **Prometheus** (NEW-02) | Implemented | Request rates and latency via ``/metrics/`` and middleware |
 
 **Why Sentry before Prometheus?**
 
@@ -233,7 +233,7 @@ SENTRY_TRACES_SAMPLE_RATE=0.1
 
 ---
 
-## Phase 2 — Prometheus (`planned`)
+## Prometheus metrics (implemented)
 
 ### Environment variables
 
@@ -246,14 +246,14 @@ SENTRY_TRACES_SAMPLE_RATE=0.1
 Example `.env` block:
 
 ```env
-# --- Metrics (planned — see docs/observability.md) ---
-# PROMETHEUS_ENABLED=False
-# PROMETHEUS_METRICS_PATH=/metrics
+# --- Metrics ---
+# PROMETHEUS_ENABLED=True
+# PROMETHEUS_METRICS_PATH=/metrics/
 ```
 
-### Onboarding steps (`planned` implementation)
+### Onboarding steps
 
-1. Add **django-prometheus** or **prometheus_client** + middleware in your fork.
+1. Metrics are exposed at ``GET /metrics/`` (see ``apps/common/metrics.py`` and ``PrometheusMiddleware``).
 2. Run **Prometheus** server (or use managed Grafana Cloud/Mimir).
 3. Scrape targets:
    - Django app (`/metrics`)

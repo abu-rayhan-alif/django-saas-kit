@@ -38,6 +38,8 @@ class NotificationService:
         user: User,
         title: str,
         body: str,
+        *,
+        send_email: bool = False,
     ) -> Notification:
         """Create a notification and broadcast it over the user's WS group.
 
@@ -72,6 +74,11 @@ class NotificationService:
                 notification.id,
                 exc_info=True,
             )
+
+        if send_email:
+            from apps.notifications.tasks import send_email_notification  # noqa: PLC0415
+
+            send_email_notification.delay(str(notification.id))
 
         return notification
 

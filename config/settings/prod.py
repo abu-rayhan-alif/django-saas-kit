@@ -3,7 +3,7 @@
 from apps.common.logging_config import get_logging_config
 from django.core.exceptions import ImproperlyConfigured
 
-from config.env import get_bool, get_csv, get_str
+from config.env import get_bool, get_csv
 from config.settings.security import DEFAULT_CONTENT_SECURITY_POLICY, HSTS_SECONDS
 
 from .base import *  # noqa: F403
@@ -43,15 +43,4 @@ if not CORS_ALLOWED_ORIGINS:
         "Set a comma-separated list of allowed origins, e.g. https://app.example.com"
     )
 
-# Sentry (optional -- gracefully skipped when SENTRY_DSN is unset)
-_sentry_dsn = get_str("SENTRY_DSN", default="")
-if _sentry_dsn:
-    import sentry_sdk
-    from sentry_sdk.integrations.django import DjangoIntegration
-
-    sentry_sdk.init(
-        dsn=_sentry_dsn,
-        integrations=[DjangoIntegration()],
-        traces_sample_rate=0.1,
-        send_default_pii=False,
-    )
+# Sentry is initialized once via apps.common.apps.CommonConfig.ready() -> init_sentry()
